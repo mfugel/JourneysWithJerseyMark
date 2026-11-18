@@ -166,8 +166,8 @@ function scrollBehavior(){return (typeof matchMedia==='function'&&matchMedia('(p
           <span class="legend-box-title">Sign In</span>
           <div class="field-row">
             <label for="tokenInput">GitHub Personal Access Token</label>
-            <input type="password" id="tokenInput" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" autocomplete="current-password">
-            <p class="hint">Same token as the Album Manager — if you saved it there, it's already filled in. Need one? <a href="https://github.com/settings/tokens/new?scopes=repo&description=JerseyMarkAdmin" target="_blank" rel="noopener">Create it here</a> with the <strong>repo</strong> scope.</p>
+            <input type="password" id="tokenInput" placeholder="github_pat_xxxxxxxxxxxxxxxxxxxx" autocomplete="current-password">
+            <p class="hint">Same token as the Album Manager — if you saved it there, it's already filled in. Need one? <a href="https://github.com/settings/personal-access-tokens/new?name=JerseyMark+admin&description=Album+and+page+edits+for+JourneysWithJerseyMark&expires_in=366&contents=write" target="_blank" rel="noopener">Create it here</a>: a fine-grained token with only <strong>JourneysWithJerseyMark</strong> selected under Repository access.</p>
           </div>
           <div class="field-row">
             <label style="display:flex;align-items:center;gap:0.4rem;text-transform:none;font-family:'Crimson Text',serif;font-size:1.02rem;font-weight:400;letter-spacing:0;"><input type="checkbox" id="rememberToken" style="width:auto;"> Remember on this device</label>

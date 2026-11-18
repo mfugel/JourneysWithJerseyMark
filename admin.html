@@ -151,8 +151,8 @@ function scrollBehavior(){return (typeof matchMedia==='function'&&matchMedia('(p
           <div class="legend-box-title">Chart Room Access</div>
           <div class="field-row">
             <label for="tokenInput">GitHub Personal Access Token</label>
-            <input type="password" id="tokenInput" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" autocomplete="current-password">
-            <p class="hint">Need a token? <a href="https://github.com/settings/tokens/new?scopes=repo&description=JerseyMarkAdmin" target="_blank" rel="noopener">Create one here</a> — select only the <strong>repo</strong> scope.</p>
+            <input type="password" id="tokenInput" placeholder="github_pat_xxxxxxxxxxxxxxxxxxxx" autocomplete="current-password">
+            <p class="hint">Need a token? <a href="https://github.com/settings/personal-access-tokens/new?name=JerseyMark+admin&description=Album+and+page+edits+for+JourneysWithJerseyMark&expires_in=366&contents=write" target="_blank" rel="noopener">Create one here</a>. It's a fine-grained token: under Repository access choose <strong>Only select repositories</strong> and pick <strong>JourneysWithJerseyMark</strong>. The link already sets Contents to read and write.</p>
           </div>
           <div class="field-row" style="display:flex;align-items:center;gap:0.5rem;">
             <input type="checkbox" id="rememberToken" style="width:auto;">
