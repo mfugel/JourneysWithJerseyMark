@@ -6,6 +6,25 @@
 // initial HTML. We extract all lh3.googleusercontent.com/pw/ token strings from
 // that raw HTML, normalize the size suffix to =w1200-h900-no, deduplicate, and
 // return an evenly-spaced selection of up to 30.
+//
+// Only Google Photos links are fetched, and every redirect hop is checked
+// against the same list before it is followed, so this function can't be
+// used to make requests to any other host.
+
+const ALLOWED_HOSTS = new Set(['photos.app.goo.gl', 'goo.gl', 'photos.google.com'])
+
+class NotAlbumLink extends Error {}
+
+// Returns the absolute https URL if its host is on the list, otherwise null.
+function allowedUrl(raw, base) {
+  let u
+  try {
+    u = new URL(raw, base)
+  } catch {
+    return null
+  }
+  return u.protocol === 'https:' && ALLOWED_HOSTS.has(u.hostname) ? u.href : null
+}
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*')
@@ -20,10 +39,14 @@ export default async function handler(req, res) {
   if (!url || typeof url !== 'string') {
     return res.status(400).json({ error: 'Missing url parameter' })
   }
+  const startUrl = allowedUrl(url)
+  if (!startUrl) {
+    return res.status(400).json({ error: 'Only Google Photos album links (photos.app.goo.gl or photos.google.com) can be read.' })
+  }
 
   try {
     // Step 1 — resolve short links (photos.app.goo.gl → photos.google.com/...)
-    const resolvedUrl = await resolveRedirect(url)
+    const resolvedUrl = await resolveRedirect(startUrl)
 
     // Step 2 — fetch the album page HTML
     const html = await fetchHtml(resolvedUrl)
@@ -44,6 +67,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ title, photos })
   } catch (err) {
+    if (err instanceof NotAlbumLink) return res.status(400).json({ error: err.message })
     console.error('[fetch-album-photos]', err)
     return res.status(500).json({ error: err.message || 'Unknown error' })
   }
@@ -60,23 +84,39 @@ async function resolveRedirect(url) {
     })
     const loc = r.headers.get('location')
     if (!loc) break
-    current = loc.startsWith('http') ? loc : new URL(loc, current).href
+    current = nextHop(loc, current)
   }
   return current
 }
 
+function nextHop(location, from) {
+  const next = allowedUrl(location, from)
+  if (!next) throw new NotAlbumLink('That link leads somewhere other than Google Photos.')
+  return next
+}
+
 async function fetchHtml(url) {
-  const r = await fetch(url, {
-    headers: {
-      'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-      Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      'Accept-Language': 'en-US,en;q=0.9',
-    },
-    signal: AbortSignal.timeout(10000),
-  })
-  if (!r.ok) throw new Error(`HTTP ${r.status} fetching album page`)
-  return r.text()
+  let current = url
+  for (let i = 0; i < 5; i++) {
+    const r = await fetch(current, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10000),
+    })
+    const loc = r.status >= 300 && r.status < 400 ? r.headers.get('location') : null
+    if (loc) {
+      current = nextHop(loc, current)
+      continue
+    }
+    if (!r.ok) throw new Error(`HTTP ${r.status} fetching album page`)
+    return r.text()
+  }
+  throw new Error('Too many redirects fetching album page')
 }
 
 // Pull every lh3.googleusercontent.com/pw/ token out of the raw HTML.
