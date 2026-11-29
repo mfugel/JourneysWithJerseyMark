@@ -14,9 +14,14 @@ name: Security checks
 #
 # GitHub's own secret scanning would do this better and does run free on public
 # repositories, but it only looks forward, at pushes. This looks backward too.
+# Push only. An earlier version of this file had `push:` and `pull_request:`
+# both, and the first pull request ran the job TWICE -- a push to the branch
+# and the pull request against it are two separate events, and a push with no
+# branch filter catches both. Same waste Kate's tests.yml dropped its
+# pull_request trigger for on 2026-10-20. A pull request still shows its
+# branch's push run.
 on:
   push:
-  pull_request:
   schedule:
     - cron: '17 9 * * 1' # Mondays, over the whole history
   workflow_dispatch:
