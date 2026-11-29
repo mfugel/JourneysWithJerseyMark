@@ -10,10 +10,11 @@
 // here on the server.
 //
 // Two env vars, both on the journeys-with-jersey-mark Vercel project:
-//   JERSEYMARK_PIN     — same PIN api/verify-pin.js already checks
+//   JM_ADMIN_KEY       — a long random string, at least 24 chars. NOT the
+//                        6-digit site PIN: see the note by the check below.
 //   GITHUB_ALBUM_TOKEN — fine-grained PAT, ONLY this repo, Contents: read+write
 //
-// The PIN is checked on EVERY call, not once at login. A write endpoint that
+// The key is checked on EVERY call, not once at login. A write endpoint that
 // trusted a client-side "I logged in earlier" flag would let anyone on the
 // internet commit to the repo.
 
@@ -35,7 +36,8 @@ const ALLOWED = new Set([
   "wall.json",
 ]);
 
-/** Length-equal check plus per-character OR, same approach as verify-pin.js. */
+/** Length-equal check plus per-character OR, so comparison time does not leak
+ *  how much of the secret was right. Same approach as verify-pin.js. */
 function pinMatches(given, expected) {
   if (typeof given !== "string" || given.length !== expected.length) return false;
   let mismatch = 0;
@@ -51,14 +53,23 @@ export default async function handler(req, res) {
     return res.status(405).json({ message: "Method not allowed" });
   }
 
-  const expectedPin = process.env.JERSEYMARK_PIN;
+  const expectedKey = process.env.JM_ADMIN_KEY;
   const ghToken = process.env.GITHUB_ALBUM_TOKEN;
-  if (!expectedPin) return res.status(500).json({ message: "Server PIN not configured" });
   if (!ghToken) return res.status(500).json({ message: "GITHUB_ALBUM_TOKEN not configured" });
 
+  // A long random key, NOT the site's 6-digit PIN. This endpoint is reachable
+  // by anyone on the internet and commits to the repository, so the only thing
+  // standing in front of it must not be guessable: six digits is a million
+  // combinations, which falls in about a day at ten requests a second, and a
+  // serverless function has no shared memory to rate-limit with.
+  // Generate one with:  node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+  if (!expectedKey || expectedKey.length < 24) {
+    return res.status(500).json({ message: "JM_ADMIN_KEY not configured, or shorter than 24 characters" });
+  }
+
   const body = req.body || {};
-  if (!pinMatches(body.pin || "", expectedPin)) {
-    return res.status(401).json({ message: "Invalid PIN" });
+  if (!pinMatches(body.key || "", expectedKey)) {
+    return res.status(401).json({ message: "Not authorised" });
   }
 
   const path = String(body.path || "");
