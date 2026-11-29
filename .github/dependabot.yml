@@ -1,0 +1,45 @@
+# Dependabot: once a week (Monday morning, Eastern) it checks for newer
+# versions of the GitHub Actions the workflows use, and opens a pull request
+# for review. Small updates (minor and patch) come together in one pull
+# request; a big (major) update comes on its own, because those can change how
+# an action works.
+#
+# Security fixes do NOT wait for Monday. They arrive any day of the week from
+# the "Dependabot security updates" switch in Settings -> Code security, which
+# is the layer that actually shortens the gap between an advisory being
+# published and this site being patched. This file is only the routine bumps.
+#
+# There is deliberately NO npm block, and no pip block, because this repository
+# has no package manifest to point one at:
+#   * the site is static HTML, and api/fetch-album-photos.js and
+#     api/verify-pin.js import nothing at all -- Node built-ins only, no
+#     package.json, no node_modules;
+#   * the Python scripts at the root use only the standard library (re, json,
+#     os, sys, urllib.request), and refresh-faces.yml installs nothing;
+#   * bizcards/ does use Playwright, but it runs on the laptop by hand, never
+#     in CI, and has no requirements.txt.
+# An invented npm block would just make Dependabot log "no manifest found" every
+# Monday. If a package.json or a requirements.txt is ever added here, add the
+# matching ecosystem then -- that is the moment this file needs editing.
+version: 2
+updates:
+  # The workflows' own actions. This is a PUBLIC repository, so a workflow here
+  # runs where anyone can read exactly which actions it trusts, and
+  # refresh-faces.yml holds `contents: write` -- it commits and pushes
+  # people.json on a schedule. That makes a compromised action in this
+  # repository a write path into the site, not just a broken build.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/New_York
+    open-pull-requests-limit: 2
+    labels: [dependencies]
+    commit-message:
+      prefix: 'ci'
+    groups:
+      actions-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]

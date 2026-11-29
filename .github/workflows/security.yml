@@ -1,0 +1,55 @@
+name: Security checks
+
+# One check, because there is only one to make here: this repository installs
+# no packages (static HTML, two dependency-free API handlers, standard-library
+# Python), so there is nothing for `npm audit` to read. What it does have is
+# history -- years of it, in public.
+#
+# gitleaks reads the WHOLE history every time, not just the push. A key
+# committed in March is still live in November, and on a public repository it
+# was readable by anyone from the moment it landed; deleting the file later
+# does not take it out of the history. This is also the repository with an
+# admin page and api/verify-pin.js, so a PIN or token left in a commit is a way
+# in rather than an embarrassment.
+#
+# GitHub's own secret scanning would do this better and does run free on public
+# repositories, but it only looks forward, at pushes. This looks backward too.
+# Push only. An earlier version of this file had `push:` and `pull_request:`
+# both, and the first pull request ran the job TWICE -- a push to the branch
+# and the pull request against it are two separate events, and a push with no
+# branch filter catches both. Same waste Kate's tests.yml dropped its
+# pull_request trigger for on 2026-10-20. A pull request still shows its
+# branch's push run.
+on:
+  push:
+  schedule:
+    - cron: '17 9 * * 1' # Mondays, over the whole history
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  leaked-secrets:
+    name: Leaked keys and passwords
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    timeout-minutes: 10
+    steps:
+      # Both actions are pinned to a commit SHA, not a tag. A tag like v4 is a
+      # moving pointer the action's owner can repoint at any time, so trusting
+      # a tag means running whatever code is behind it today -- which is how
+      # the tj-actions/changed-files compromise reached thousands of repos in
+      # March 2025. A SHA cannot be moved. Dependabot keeps these current.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the whole history, not just this push
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
