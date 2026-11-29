@@ -150,13 +150,9 @@ function scrollBehavior(){return (typeof matchMedia==='function'&&matchMedia('(p
         <div class="legend-box">
           <div class="legend-box-title">Chart Room Access</div>
           <div class="field-row">
-            <label for="tokenInput">GitHub Personal Access Token</label>
-            <input type="password" id="tokenInput" placeholder="github_pat_xxxxxxxxxxxxxxxxxxxx" autocomplete="current-password">
-            <p class="hint">Need a token? <a href="https://github.com/settings/personal-access-tokens/new?name=JerseyMark+admin&description=Album+and+page+edits+for+JourneysWithJerseyMark&expires_in=366&contents=write" target="_blank" rel="noopener">Create one here</a>. It's a fine-grained token: under Repository access choose <strong>Only select repositories</strong> and pick <strong>JourneysWithJerseyMark</strong>. The link already sets Contents to read and write.</p>
-          </div>
-          <div class="field-row" style="display:flex;align-items:center;gap:0.5rem;">
-            <input type="checkbox" id="rememberToken" style="width:auto;">
-            <label for="rememberToken" style="margin:0;font-size:0.78rem;">Remember on this device</label>
+            <label for="tokenInput">Admin key</label>
+            <input type="password" id="tokenInput" placeholder="your admin key" autocomplete="current-password">
+            <p class="hint">A long random key, not the six-digit site PIN — this unlocks writing to the repo, so it has to be unguessable. The GitHub token itself now lives on the server; nothing is stored in this browser beyond the tab you are in.</p>
           </div>
           <button class="btn btn-primary" onclick="doLogin()">✦ Enter the Chart Room</button>
           <div class="status" id="loginStatus"></div>
@@ -496,6 +492,41 @@ var BRANCH     = 'main';
 var SITE_URL   = 'https://journeyswithjerseymark.com';
 
 var token = '', albums = [], fileSha = '';
+// `token` is now only a truthy "logged in" flag, kept so the existing
+// `if(!token)` guards still read naturally. The GitHub credential never
+// reaches this page any more: adminKey is sent to /api/repo-file, which holds
+// the GitHub token server-side (Mark, 2026-11-28 - a PAT used to live in
+// localStorage here). adminKey is a long random string, kept in sessionStorage
+// so it dies with the tab, and it can only ever edit seven JSON files in this
+// one public repo - nothing like the reach of the PAT it replaces.
+var adminKey = '';
+try{ adminKey = sessionStorage.getItem('jm_admin_key') || ''; }catch(e){}
+
+// Same arguments as fetch() against api.github.com, but routed through our own
+// endpoint. Call sites keep their shape, including relying on GitHub's status
+// codes - 404 means "file not created yet" and must survive the round trip.
+function ghFetch(url, opts){
+  opts = opts || {};
+  var m = /\/contents\/([^?]+)/.exec(url);
+  var payload = {
+    key: adminKey,
+    method: (opts.method || 'GET'),
+    path: m ? decodeURIComponent(m[1]) : ''
+  };
+  if(opts.body){
+    try{
+      var b = JSON.parse(opts.body);
+      payload.content = b.content;
+      payload.message = b.message;
+      if(b.sha) payload.sha = b.sha;
+    }catch(e){}
+  }
+  return fetch('/api/repo-file', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(payload)
+  });
+}
 var videos = [], videosSha = '';
 var gear = [], gearSha = '', gearEditIndex = -1;
 var music = [], musicSha = '', musicEditIndex = -1;
@@ -538,20 +569,31 @@ function extractYouTubeId(input){
 }
 
 (function(){
-  try{var t=localStorage.getItem('jm_admin_token');if(t){document.getElementById('tokenInput').value=t;document.getElementById('rememberToken').checked=true;}}catch(e){}
+  // Actively delete the GitHub token older versions of this page stored here.
+  try{localStorage.removeItem('jm_admin_token');}catch(e){}
 })();
 
 function doLogin(){
   var t=document.getElementById('tokenInput').value.trim();
-  if(!t){showStatus('loginStatus','Please enter your GitHub token.','error');return;}
+  if(!t){showStatus('loginStatus','Please enter your admin key.','error');return;}
   showStatus('loginStatus','<span class="spinner">✦</span> Verifying…','info');
-  token=t;
-  if(document.getElementById('rememberToken').checked){try{localStorage.setItem('jm_admin_token',t);}catch(e){}}
-  loadAlbums();
+  adminKey=t;
+  // No separate verify call: the first real read proves the key, and a wrong
+  // one comes back 401 from the endpoint that actually matters.
+  ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+FILE_PATH+'?ref='+BRANCH)
+    .then(function(r){
+      if(r.status===401){adminKey='';showStatus('loginStatus','That key was not accepted.','error');return;}
+      if(!r.ok&&r.status!==404){showStatus('loginStatus','Server error ('+r.status+'). Check the admin key and GitHub token are set in Vercel.','error');return;}
+      try{sessionStorage.setItem('jm_admin_key',t);}catch(e){}
+      token='ok';
+      loadAlbums();
+    })
+    .catch(function(){showStatus('loginStatus','Could not reach the server. Try again.','error');});
 }
 
 function doLogout(){
-  token='';
+  token=''; adminKey='';
+  try{sessionStorage.removeItem('jm_admin_key');}catch(e){}
   try{localStorage.removeItem('jm_admin_token');}catch(e){}
   document.getElementById('tokenInput').value='';
   document.getElementById('loginScreen').style.display='block';
@@ -559,8 +601,8 @@ function doLogout(){
 }
 
 function loadAlbums(){
-  fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+FILE_PATH+'?ref='+BRANCH,
-    {headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'}})
+  ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+FILE_PATH+'?ref='+BRANCH,
+    {headers:{'Accept':'application/vnd.github+json'}})
   .then(function(r){
     if(r.status===401){showStatus('loginStatus','Invalid token — check and try again.','error');token='';return null;}
     if(!r.ok){showStatus('loginStatus','Could not load albums.json ('+r.status+').','error');return null;}
@@ -585,8 +627,8 @@ function loadAlbums(){
 }
 
 function loadVideos(){
-  fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+VIDEOS_PATH+'?ref='+BRANCH,
-    {headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'}})
+  ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+VIDEOS_PATH+'?ref='+BRANCH,
+    {headers:{'Accept':'application/vnd.github+json'}})
   .then(function(r){
     if(r.status===404){videos=[];videosSha='';renderVideos();return null;}
     if(!r.ok){showStatus('videoMainStatus','Could not load videos.json ('+r.status+').','error');return null;}
@@ -684,8 +726,8 @@ function saveVideos(){
   showStatus('videoMainStatus','<span class="spinner">✦</span> Publishing to GitHub…','info');
   var freshShaPromise;
   if(videosSha){
-    freshShaPromise = fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+VIDEOS_PATH+'?ref='+BRANCH+'&_='+Date.now(),
-      {headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'}})
+    freshShaPromise = ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+VIDEOS_PATH+'?ref='+BRANCH+'&_='+Date.now(),
+      {headers:{'Accept':'application/vnd.github+json'}})
       .then(function(r){
         if(r.status===404)return null; // file doesn't exist yet
         if(!r.ok) throw new Error('Could not fetch current file SHA ('+r.status+') — try again');
@@ -699,9 +741,9 @@ function saveVideos(){
     var content=btoa(unescape(encodeURIComponent(JSON.stringify(videos,null,2))));
     var body={message:'Update videos.json via admin page',content:content,branch:BRANCH};
     if(freshSha)body.sha=freshSha;
-    return fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+VIDEOS_PATH,{
+    return ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+VIDEOS_PATH,{
       method:'PUT',
-      headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json'},
+      headers:{'Accept':'application/vnd.github+json','Content-Type':'application/json'},
       body:JSON.stringify(body)
     });
   })
@@ -721,8 +763,8 @@ function showVideoSharePanel(v){
 
 /* ─────────────────── GEAR ─────────────────── */
 function loadGear(){
-  fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+GEAR_PATH+'?ref='+BRANCH,
-    {headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'}})
+  ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+GEAR_PATH+'?ref='+BRANCH,
+    {headers:{'Accept':'application/vnd.github+json'}})
   .then(function(r){
     if(r.status===404){gear=[];gearSha='';renderGear();return null;}
     if(!r.ok){showStatus('gearMainStatus','Could not load gear.json ('+r.status+').','error');return null;}
@@ -846,8 +888,8 @@ function saveGear(){
   showStatus('gearMainStatus','<span class="spinner">✦</span> Publishing to GitHub…','info');
   var freshShaPromise;
   if(gearSha){
-    freshShaPromise = fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+GEAR_PATH+'?ref='+BRANCH+'&_='+Date.now(),
-      {headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'}})
+    freshShaPromise = ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+GEAR_PATH+'?ref='+BRANCH+'&_='+Date.now(),
+      {headers:{'Accept':'application/vnd.github+json'}})
       .then(function(r){
         if(r.status===404)return null;
         if(!r.ok) throw new Error('Could not fetch current file SHA ('+r.status+') — try again');
@@ -861,9 +903,9 @@ function saveGear(){
     var content=btoa(unescape(encodeURIComponent(JSON.stringify(gear,null,2))));
     var body={message:'Update gear.json via admin page',content:content,branch:BRANCH};
     if(freshSha)body.sha=freshSha;
-    return fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+GEAR_PATH,{
+    return ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+GEAR_PATH,{
       method:'PUT',
-      headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json'},
+      headers:{'Accept':'application/vnd.github+json','Content-Type':'application/json'},
       body:JSON.stringify(body)
     });
   })
@@ -897,8 +939,8 @@ function detectMusic(){
 }
 
 function loadMusic(){
-  fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+MUSIC_PATH+'?ref='+BRANCH,
-    {headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'}})
+  ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+MUSIC_PATH+'?ref='+BRANCH,
+    {headers:{'Accept':'application/vnd.github+json'}})
   .then(function(r){
     if(r.status===404){music=[];musicSha='';renderMusic();return null;}
     if(!r.ok){showStatus('musicMainStatus','Could not load music.json ('+r.status+').','error');return null;}
@@ -1004,8 +1046,8 @@ function saveMusic(){
   showStatus('musicMainStatus','<span class="spinner">✦</span> Publishing to GitHub…','info');
   var freshShaPromise;
   if(musicSha){
-    freshShaPromise = fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+MUSIC_PATH+'?ref='+BRANCH+'&_='+Date.now(),
-      {headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'}})
+    freshShaPromise = ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+MUSIC_PATH+'?ref='+BRANCH+'&_='+Date.now(),
+      {headers:{'Accept':'application/vnd.github+json'}})
       .then(function(r){
         if(r.status===404)return null;
         if(!r.ok) throw new Error('Could not fetch current file SHA ('+r.status+') — try again');
@@ -1019,9 +1061,9 @@ function saveMusic(){
     var content=btoa(unescape(encodeURIComponent(JSON.stringify(music,null,2))));
     var body={message:'Update music.json via admin page',content:content,branch:BRANCH};
     if(freshSha)body.sha=freshSha;
-    return fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+MUSIC_PATH,{
+    return ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+MUSIC_PATH,{
       method:'PUT',
-      headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json'},
+      headers:{'Accept':'application/vnd.github+json','Content-Type':'application/json'},
       body:JSON.stringify(body)
     });
   })
@@ -1037,8 +1079,8 @@ function saveMusic(){
 function montageThumb(u){ return u + (u.indexOf('=')>-1?'':'=w150-h150-c'); }
 
 function loadMontage(){
-  fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+MONTAGE_PATH+'?ref='+BRANCH,
-    {headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'}})
+  ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+MONTAGE_PATH+'?ref='+BRANCH,
+    {headers:{'Accept':'application/vnd.github+json'}})
   .then(function(r){
     if(r.status===404){montage={track:{title:'',url:''},photos:[]};montageSha='';return null;}
     if(!r.ok){showStatus('montageMainStatus','Could not load montage.json ('+r.status+').','error');return null;}
@@ -1138,8 +1180,8 @@ function saveMontage(){
   showStatus('montageMainStatus','<span class="spinner">✦</span> Publishing to GitHub…','info');
   var freshShaPromise;
   if(montageSha){
-    freshShaPromise = fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+MONTAGE_PATH+'?ref='+BRANCH+'&_='+Date.now(),
-      {headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'}})
+    freshShaPromise = ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+MONTAGE_PATH+'?ref='+BRANCH+'&_='+Date.now(),
+      {headers:{'Accept':'application/vnd.github+json'}})
       .then(function(r){ if(r.status===404)return null; if(!r.ok) throw new Error('Could not fetch current file SHA ('+r.status+')'); return r.json(); })
       .then(function(data){return data?data.sha:null;});
   } else { freshShaPromise=Promise.resolve(null); }
@@ -1147,8 +1189,8 @@ function saveMontage(){
     var content=btoa(unescape(encodeURIComponent(JSON.stringify(montage,null,2))));
     var body={message:'Update montage.json via admin page',content:content,branch:BRANCH};
     if(freshSha)body.sha=freshSha;
-    return fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+MONTAGE_PATH,{
-      method:'PUT', headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json'}, body:JSON.stringify(body)
+    return ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+MONTAGE_PATH,{
+      method:'PUT', headers:{'Accept':'application/vnd.github+json','Content-Type':'application/json'}, body:JSON.stringify(body)
     });
   })
   .then(function(r){if(!r.ok)return r.json().then(function(e){throw new Error(e.message||r.status);});return r.json();})
@@ -1158,8 +1200,8 @@ function saveMontage(){
 
 /* ─────────────────── PEOPLE (slideshow) ─────────────────── */
 function loadPeople(){
-  fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+PEOPLE_PATH+'?ref='+BRANCH,
-    {headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'}})
+  ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+PEOPLE_PATH+'?ref='+BRANCH,
+    {headers:{'Accept':'application/vnd.github+json'}})
   .then(function(r){
     if(r.status===404){people=[];peopleSha='';renderPeople();return null;}
     if(!r.ok){showStatus('peopleMainStatus','Could not load people.json ('+r.status+').','error');return null;}
@@ -1249,8 +1291,8 @@ function savePeople(){
   showStatus('peopleMainStatus','<span class="spinner">✦</span> Publishing to GitHub…','info');
   var fp;
   if(peopleSha){
-    fp=fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+PEOPLE_PATH+'?ref='+BRANCH+'&_='+Date.now(),
-      {headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'}})
+    fp=ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+PEOPLE_PATH+'?ref='+BRANCH+'&_='+Date.now(),
+      {headers:{'Accept':'application/vnd.github+json'}})
       .then(function(r){ if(r.status===404)return null; if(!r.ok) throw new Error('SHA fetch ('+r.status+')'); return r.json(); })
       .then(function(data){return data?data.sha:null;});
   } else { fp=Promise.resolve(null); }
@@ -1258,8 +1300,8 @@ function savePeople(){
     var content=btoa(unescape(encodeURIComponent(JSON.stringify(people,null,2))));
     var body={message:'Update people.json via admin page',content:content,branch:BRANCH};
     if(freshSha)body.sha=freshSha;
-    return fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+PEOPLE_PATH,{
-      method:'PUT',headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify(body)});
+    return ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+PEOPLE_PATH,{
+      method:'PUT',headers:{'Accept':'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify(body)});
   })
   .then(function(r){if(!r.ok)return r.json().then(function(e){throw new Error(e.message||r.status);});return r.json();})
   .then(function(data){ peopleSha=data.content.sha; showStatus('peopleMainStatus','✦ Published! The People page updates in ~30 seconds.','success'); })
@@ -1268,8 +1310,8 @@ function savePeople(){
 
 /* ─────────────────── WALL (guestbook) ─────────────────── */
 function loadWall(){
-  fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+WALL_PATH+'?ref='+BRANCH,
-    {headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'}})
+  ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+WALL_PATH+'?ref='+BRANCH,
+    {headers:{'Accept':'application/vnd.github+json'}})
   .then(function(r){
     if(r.status===404){wall=[];wallSha='';renderWall();return null;}
     if(!r.ok){showStatus('wallMainStatus','Could not load wall.json ('+r.status+').','error');return null;}
@@ -1518,8 +1560,8 @@ async function addAlbum(){
 function saveAlbums(){
   if(!token){showStatus('mainStatus','Not logged in.','error');return;}
   showStatus('mainStatus','<span class="spinner">✦</span> Publishing to GitHub…','info');
-  fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+FILE_PATH+'?ref='+BRANCH,
-    {cache:'no-store',headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Cache-Control':'no-cache'}})
+  ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+FILE_PATH+'?ref='+BRANCH,
+    {cache:'no-store',headers:{'Accept':'application/vnd.github+json','Cache-Control':'no-cache'}})
   .then(function(r){
     if(!r.ok) throw new Error('Could not fetch current file SHA ('+r.status+') — try again');
     return r.json();
@@ -1528,9 +1570,9 @@ function saveAlbums(){
     if(!data||!data.sha) throw new Error('GitHub did not return a SHA — please refresh and try again');
     var freshSha=data.sha;
     var content=btoa(unescape(encodeURIComponent(JSON.stringify(albums,null,2))));
-    return fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+FILE_PATH,{
+    return ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+FILE_PATH,{
       method:'PUT',
-      headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json'},
+      headers:{'Accept':'application/vnd.github+json','Content-Type':'application/json'},
       body:JSON.stringify({message:'Update albums.json via admin page',content:content,sha:freshSha,branch:BRANCH})
     });
   })
@@ -1744,8 +1786,8 @@ function saveWall(fromApprove){
   if(!fromApprove) showStatus('wallMainStatus','<span class="spinner">✦</span> Publishing to GitHub…','info');
   var fp;
   if(wallSha){
-    fp=fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+WALL_PATH+'?ref='+BRANCH+'&_='+Date.now(),
-      {headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'}})
+    fp=ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+WALL_PATH+'?ref='+BRANCH+'&_='+Date.now(),
+      {headers:{'Accept':'application/vnd.github+json'}})
       .then(function(r){ if(r.status===404)return null; if(!r.ok) throw new Error('SHA fetch ('+r.status+')'); return r.json(); })
       .then(function(data){return data?data.sha:null;});
   } else { fp=Promise.resolve(null); }
@@ -1753,8 +1795,8 @@ function saveWall(fromApprove){
     var content=btoa(unescape(encodeURIComponent(JSON.stringify(wall,null,2))));
     var body={message:'Update wall.json via admin page',content:content,branch:BRANCH};
     if(freshSha)body.sha=freshSha;
-    return fetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+WALL_PATH,{
-      method:'PUT',headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify(body)});
+    return ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+WALL_PATH,{
+      method:'PUT',headers:{'Accept':'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify(body)});
   })
   .then(function(r){if(!r.ok)return r.json().then(function(e){throw new Error(e.message||r.status);});return r.json();})
   .then(function(data){
