@@ -150,9 +150,9 @@ function scrollBehavior(){return (typeof matchMedia==='function'&&matchMedia('(p
         <div class="legend-box">
           <div class="legend-box-title">Chart Room Access</div>
           <div class="field-row">
-            <label for="tokenInput">Admin PIN</label>
-            <input type="password" id="tokenInput" placeholder="••••••" inputmode="numeric" autocomplete="current-password">
-            <p class="hint">The same PIN as the rest of the site. The GitHub credential now lives on the server, so there is nothing to paste here and nothing stored in this browser.</p>
+            <label for="tokenInput">Admin key</label>
+            <input type="password" id="tokenInput" placeholder="your admin key" autocomplete="current-password">
+            <p class="hint">A long random key, not the six-digit site PIN — this unlocks writing to the repo, so it has to be unguessable. The GitHub token itself now lives on the server; nothing is stored in this browser beyond the tab you are in.</p>
           </div>
           <button class="btn btn-primary" onclick="doLogin()">✦ Enter the Chart Room</button>
           <div class="status" id="loginStatus"></div>
@@ -493,10 +493,14 @@ var SITE_URL   = 'https://journeyswithjerseymark.com';
 
 var token = '', albums = [], fileSha = '';
 // `token` is now only a truthy "logged in" flag, kept so the existing
-// `if(!token)` guards still read naturally. The real credential never reaches
-// this page: adminPin is sent to /api/repo-file, which holds the GitHub token
-// server-side (Mark, 2026-11-28 - it used to live in localStorage here).
-var adminPin = '';
+// `if(!token)` guards still read naturally. The GitHub credential never
+// reaches this page any more: adminKey is sent to /api/repo-file, which holds
+// the GitHub token server-side (Mark, 2026-11-28 - a PAT used to live in
+// localStorage here). adminKey is a long random string, kept in sessionStorage
+// so it dies with the tab, and it can only ever edit seven JSON files in this
+// one public repo - nothing like the reach of the PAT it replaces.
+var adminKey = '';
+try{ adminKey = sessionStorage.getItem('jm_admin_key') || ''; }catch(e){}
 
 // Same arguments as fetch() against api.github.com, but routed through our own
 // endpoint. Call sites keep their shape, including relying on GitHub's status
@@ -505,7 +509,7 @@ function ghFetch(url, opts){
   opts = opts || {};
   var m = /\/contents\/([^?]+)/.exec(url);
   var payload = {
-    pin: adminPin,
+    key: adminKey,
     method: (opts.method || 'GET'),
     path: m ? decodeURIComponent(m[1]) : ''
   };
@@ -571,19 +575,25 @@ function extractYouTubeId(input){
 
 function doLogin(){
   var t=document.getElementById('tokenInput').value.trim();
-  if(!t){showStatus('loginStatus','Please enter your PIN.','error');return;}
+  if(!t){showStatus('loginStatus','Please enter your admin key.','error');return;}
   showStatus('loginStatus','<span class="spinner">✦</span> Verifying…','info');
-  fetch('/api/verify-pin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:t})})
+  adminKey=t;
+  // No separate verify call: the first real read proves the key, and a wrong
+  // one comes back 401 from the endpoint that actually matters.
+  ghFetch('https://api.github.com/repos/'+REPO_OWNER+'/'+REPO_NAME+'/contents/'+FILE_PATH+'?ref='+BRANCH)
     .then(function(r){
-      if(!r.ok){showStatus('loginStatus','That PIN was not accepted.','error');return;}
-      adminPin=t; token='ok';
+      if(r.status===401){adminKey='';showStatus('loginStatus','That key was not accepted.','error');return;}
+      if(!r.ok&&r.status!==404){showStatus('loginStatus','Server error ('+r.status+'). Check the admin key and GitHub token are set in Vercel.','error');return;}
+      try{sessionStorage.setItem('jm_admin_key',t);}catch(e){}
+      token='ok';
       loadAlbums();
     })
     .catch(function(){showStatus('loginStatus','Could not reach the server. Try again.','error');});
 }
 
 function doLogout(){
-  token=''; adminPin='';
+  token=''; adminKey='';
+  try{sessionStorage.removeItem('jm_admin_key');}catch(e){}
   try{localStorage.removeItem('jm_admin_token');}catch(e){}
   document.getElementById('tokenInput').value='';
   document.getElementById('loginScreen').style.display='block';
