@@ -4,8 +4,8 @@
 
 $ErrorActionPreference = 'Stop'
 
-$PhotoMap = 'C:\Users\mfuge\OneDrive\Desktop\ClaudeDesktop\PhotoMap'
-$Repo     = 'C:\Users\mfuge\OneDrive\Desktop\Github\JourneysWithJerseyMark'
+$PhotoMap = (Join-Path $env:USERPROFILE 'OneDrive\Desktop\ClaudeDesktop\PhotoMap')
+$Repo     = $PSScriptRoot
 $Inbox    = 'E:\GooglePhotosTakeouts'
 
 # Resolve python.exe — try PATH first, then known install location

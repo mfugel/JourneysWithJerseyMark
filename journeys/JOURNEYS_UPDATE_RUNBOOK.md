@@ -59,14 +59,14 @@ E:\MyPhotoArchive\                        ← master photo archive (NEVER in git
     ├── hash_failed\
     └── orphan_sidecars\
 
-C:\Users\mfuge\OneDrive\Desktop\ClaudeDesktop\PhotoMap\   ← THE PIPELINE SCRIPTS
+$env:USERPROFILE\OneDrive\Desktop\ClaudeDesktop\PhotoMap\   ← THE PIPELINE SCRIPTS
 ├── extract_to_ssd_v2.py                  ← step 1: ingest
 ├── build_journey_thumbs.py               ← step 2: thumbnails
 ├── build_journey_places.py               ← step 3: geocoding
 ├── reconcile_thumbs.py                   ← post-deletion cleanup helper
 └── _obsolete\STATE_OF_PLAY.md            ← ground-truth doc
 
-C:\Users\mfuge\OneDrive\Desktop\Github\JourneysWithJerseyMark\   ← THE REPO
+$env:USERPROFILE\OneDrive\Desktop\Github\JourneysWithJerseyMark\   ← THE REPO
 ├── run_pipeline.ps1                      ← one-command launcher (steps 1-4)
 ├── build_journeys_page.py                ← step 4: render the page
 ├── journeys\                             ← what gets pushed to the live site
@@ -119,7 +119,7 @@ All four are idempotent — running them twice in a row produces the same result
 Open PowerShell, `cd` to the repo, run the script:
 
 ```powershell
-cd C:\Users\mfuge\OneDrive\Desktop\Github\JourneysWithJerseyMark
+cd $env:USERPROFILE\OneDrive\Desktop\Github\JourneysWithJerseyMark
 .\run_pipeline.ps1
 ```
 
@@ -137,7 +137,7 @@ If any step fails, the pipeline stops and tells you which step. Earlier steps ar
 Don't double-click `journeys.html` — `file://` URLs block the JS that loads thumbnails and place names. Run a tiny local server instead:
 
 ```powershell
-cd C:\Users\mfuge\OneDrive\Desktop\Github\JourneysWithJerseyMark
+cd $env:USERPROFILE\OneDrive\Desktop\Github\JourneysWithJerseyMark
 python -m http.server 8000
 ```
 
@@ -169,7 +169,7 @@ If a generated thumbnail turns out to be something you don't want public — a m
 2. Open PowerShell:
 
    ```powershell
-   cd C:\Users\mfuge\OneDrive\Desktop\ClaudeDesktop\PhotoMap
+   cd $env:USERPROFILE\OneDrive\Desktop\ClaudeDesktop\PhotoMap
    python reconcile_thumbs.py
    ```
 
@@ -231,12 +231,12 @@ Just run `.\run_pipeline.ps1` from the repo. It runs them all in order.
 If you want to run them manually:
 
 ```powershell
-cd C:\Users\mfuge\OneDrive\Desktop\ClaudeDesktop\PhotoMap
+cd $env:USERPROFILE\OneDrive\Desktop\ClaudeDesktop\PhotoMap
 python extract_to_ssd_v2.py        # only when you have new zip(s) in E:\GooglePhotosTakeouts
 python build_journey_thumbs.py     # always
 python build_journey_places.py     # always
 
-cd C:\Users\mfuge\OneDrive\Desktop\Github\JourneysWithJerseyMark
+cd $env:USERPROFILE\OneDrive\Desktop\Github\JourneysWithJerseyMark
 python build_journeys_page.py      # always
 ```
 
@@ -310,7 +310,7 @@ For the normal "1-6 zips, just process them" case, keep using `run_pipeline.ps1`
 ### Running the overnight wrapper
 
 ```powershell
-cd C:\Users\mfuge\OneDrive\Desktop\Github\JourneysWithJerseyMark
+cd $env:USERPROFILE\OneDrive\Desktop\Github\JourneysWithJerseyMark
 
 # Always dry-run first - confirms it found the zips and shows the plan
 .\run_overnight.ps1 -DryRun
@@ -335,7 +335,7 @@ been ingested while the pipeline keeps running.
 
 ```powershell
 # In a SEPARATE PowerShell window (don't disturb the running pipeline)
-cd C:\Users\mfuge\OneDrive\Desktop\Github\JourneysWithJerseyMark
+cd $env:USERPROFILE\OneDrive\Desktop\Github\JourneysWithJerseyMark
 .\cleanup_processed_zips.ps1 -DryRun         # preview what would be deleted
 .\cleanup_processed_zips.ps1                 # actually delete
 ```
@@ -367,7 +367,7 @@ it safe to run at any moment, even mid-batch.
    count - that confirms it finished cleanly.
 2. Optional: spot-check the local map.
    ```powershell
-   cd C:\Users\mfuge\OneDrive\Desktop\Github\JourneysWithJerseyMark
+   cd $env:USERPROFILE\OneDrive\Desktop\Github\JourneysWithJerseyMark
    python -m http.server 8000
    # browse http://localhost:8000/journeys.html
    ```
@@ -418,7 +418,7 @@ coordinates that appear at the top of the menu to copy them.
 **After editing:**
 
 ```powershell
-cd C:\Users\mfuge\OneDrive\Desktop\Github\JourneysWithJerseyMark
+cd $env:USERPROFILE\OneDrive\Desktop\Github\JourneysWithJerseyMark
 python build_journeys_page.py
 ```
 
