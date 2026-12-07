@@ -15,8 +15,8 @@ $ZipPattern     = 'takeout-20260501T144741Z-3-*.zip'
 $BatchSize      = 50
 $MinFreeGB      = 200
 $MaxRunHours    = 12
-$PhotoMap       = 'C:\Users\mfuge\OneDrive\Desktop\ClaudeDesktop\PhotoMap'
-$Repo           = 'C:\Users\mfuge\OneDrive\Desktop\Github\JourneysWithJerseyMark'
+$PhotoMap       = (Join-Path $env:USERPROFILE 'OneDrive\Desktop\ClaudeDesktop\PhotoMap')
+$Repo           = $PSScriptRoot
 $LogDir         = 'E:\MyPhotoArchive\_index\overnight'
 # ----------------------------
 

@@ -31,7 +31,7 @@ from pathlib import Path
 
 # ------------------------------------------------------------------ config
 ARCHIVE_ROOT = Path(r"E:\MyPhotoArchive")
-SITE_ROOT    = Path(r"C:\Users\mfuge\OneDrive\Desktop\Github\JourneysWithJerseyMark")
+SITE_ROOT    = Path(__file__).resolve().parent  # this repo
 OUT_PATH     = SITE_ROOT / "journeys.html"
 MANIFEST     = SITE_ROOT / "journeys" / "stay_thumbs.json"
 MANUAL_STAYS = SITE_ROOT / "journeys" / "manual_stays.json"
