@@ -101,6 +101,12 @@ body{background:#dfc99a;font-family:'Crimson Text',serif;color:#0f0800;min-heigh
 .path p{font-size:0.98rem;margin:0;}
 
 /* callout */
+.get-guide{display:flex;gap:0.9rem;align-items:center;border:2px solid #c8862a;background:rgba(200,150,60,0.12);border-radius:8px;padding:0.9rem 1.1rem;margin:0 0 1.4rem;text-decoration:none;color:#3a2008;}
+.get-guide:hover{background:rgba(200,150,60,0.22);}
+.get-guide .gg-icon{font-size:2rem;line-height:1;}
+.get-guide .gg-title{display:block;font-family:'IM Fell English',serif;font-size:1.2rem;font-weight:bold;}
+.get-guide .gg-sub{display:block;font-size:0.95rem;}
+.get-guide .gg-btn{display:inline-block;margin-top:0.45rem;border:1px solid #8a4b12;border-radius:6px;padding:0.25rem 0.7rem;font-size:0.92rem;font-weight:bold;color:#8a4b12;}
 .callout{border-left:5px solid #c8862a;background:rgba(200,150,60,0.16);border-radius:0 6px 6px 0;padding:0.85rem 1.1rem;margin:1.2rem 0;font-style:italic;font-family:'IM Fell English',serif;font-size:1.08rem;color:#3a2008;}
 
 /* contender block */
@@ -301,6 +307,15 @@ function scrollBehavior(){return (typeof matchMedia==='function'&&matchMedia('(p
       <div class="guide">
 
         <p class="page-byline">A Nomad's Guide by <strong>Jersey Mark</strong> · Journeys with Jersey Mark · <a href="index.html">journeyswithjerseymark.com</a></p>
+
+        <a class="get-guide no-print" href="https://staytonight.app/guide?utm_source=jerseymark" target="_blank" rel="noopener">
+          <span class="gg-icon" aria-hidden="true">📘</span>
+          <span>
+            <span class="gg-title">Get the full guide, free</span>
+            <span class="gg-sub">The complete Life on the Road guide as a 63-page PDF, with everything on this page and more. Keep it on your phone and read it with no signal.</span>
+            <span class="gg-btn">Email me the free guide</span>
+          </span>
+        </a>
 
         <div class="no-print" style="text-align:center;margin:0 0 1.4rem;">
           <button type="button" class="print-btn" onclick="window.print()">🖨 Print / Save as PDF</button>
@@ -1031,6 +1046,15 @@ function scrollBehavior(){return (typeof matchMedia==='function'&&matchMedia('(p
             <span class="copied-msg" id="copiedMsg">✦ Copied!</span>
           </div>
         </div>
+
+        <a class="get-guide no-print" href="https://staytonight.app/guide?utm_source=jerseymark" target="_blank" rel="noopener">
+          <span class="gg-icon" aria-hidden="true">📘</span>
+          <span>
+            <span class="gg-title">Get the full guide, free</span>
+            <span class="gg-sub">The complete Life on the Road guide as a 63-page PDF, with everything on this page and more. Keep it on your phone and read it with no signal.</span>
+            <span class="gg-btn">Email me the free guide</span>
+          </span>
+        </a>
 
         <div class="no-print" style="text-align:center;margin:1.6rem 0 0.4rem;">
           <button type="button" class="print-btn" onclick="window.print()">🖨 Print / Save this guide as PDF</button>
