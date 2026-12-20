@@ -171,6 +171,7 @@ function scrollBehavior(){return (typeof matchMedia==='function'&&matchMedia('(p
           <button class="tab-btn" id="tabMontageBtn" onclick="switchTab('montage')">🎬 Montage</button>
           <button class="tab-btn" id="tabPeopleBtn" onclick="switchTab('people')">👥 People</button>
           <button class="tab-btn" id="tabWallBtn" onclick="switchTab('wall')">🧱 Wall</button>
+          <button class="tab-btn" id="tabVisitorsBtn" onclick="switchTab('visitors')">📈 Visitors</button>
           <a class="tab-btn" href="/codi.html" style="text-decoration:none;">🚐 Codi ↗</a>
         </div>
 
@@ -446,6 +447,20 @@ function scrollBehavior(){return (typeof matchMedia==='function'&&matchMedia('(p
           </div>
         </div>
 
+        <!-- ─── VISITORS TAB (Vercel Web Analytics, read through /api/visitors) ─── -->
+        <div id="visitorsTab" style="display:none;">
+          <div class="divider-rule">✦ Who Visited the Site ✦</div>
+          <div class="btn-row" style="margin-top:0;">
+            <button class="btn btn-secondary btn-sm vis-range" data-days="7" onclick="loadVisitors(7)">Last 7 days</button>
+            <button class="btn btn-secondary btn-sm vis-range" data-days="30" onclick="loadVisitors(30)">Last 30 days</button>
+            <button class="btn btn-secondary btn-sm vis-range" data-days="90" onclick="loadVisitors(90)">Last 90 days</button>
+          </div>
+          <div class="status" id="visitorsStatus"></div>
+          <div id="visitorsBody"></div>
+          <p class="hint">Numbers come from Vercel Web Analytics: no cookies, each visitor counted once a day. Your own visits count too.
+            Full detail: <a href="https://vercel.com/jerseymark/journeys-with-jersey-mark/analytics" target="_blank" rel="noopener">Vercel analytics ↗</a></p>
+        </div>
+
         <!-- SHARE PANEL — appears after a successful publish -->
         <div class="share-panel" id="sharePanel">
           <div class="share-panel-title">✦ Share the News ✦</div>
@@ -537,7 +552,7 @@ var lastPublishedAlbum = null;
 var lastPublishedVideo = null;
 
 function switchTab(name){
-  ['albums','videos','gear','music','montage','people','wall'].forEach(function(t){
+  ['albums','videos','gear','music','montage','people','wall','visitors'].forEach(function(t){
     var tab=document.getElementById(t+'Tab');
     var btn=document.getElementById('tab'+t.charAt(0).toUpperCase()+t.slice(1)+'Btn');
     if(tab) tab.style.display=(t===name)?'block':'none';
@@ -546,6 +561,75 @@ function switchTab(name){
   if(name==='montage') renderMontage();
   if(name==='people') renderPeople();
   if(name==='wall') renderWall();
+  if(name==='visitors' && !visitorsLoaded) loadVisitors(30);
+}
+
+// ─── Visitors tab ───
+// Everything Vercel sends back (page paths, referrer hosts) is shown with
+// textContent, never innerHTML: a referrer hostname is chosen by whoever links here.
+var visitorsLoaded = false;
+function visEl(tag, text, style){
+  var e=document.createElement(tag);
+  if(text!=null) e.textContent=String(text);
+  if(style) e.setAttribute('style',style);
+  return e;
+}
+function visList(title, rows){
+  var box=visEl('div',null,'margin-bottom:1rem;');
+  box.className='legend-box';
+  var t=visEl('div',title); t.className='legend-box-title'; box.appendChild(t);
+  if(!rows||!rows.length){ box.appendChild(visEl('p','No visits yet.','margin:0.4rem 0 0;font-style:italic;')); return box; }
+  var max=rows[0].visitors||1;
+  rows.forEach(function(r){
+    var row=visEl('div',null,'display:flex;align-items:center;gap:0.6rem;margin:0.3rem 0;');
+    row.appendChild(visEl('span',r.name,'flex:0 0 40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'));
+    var bar=visEl('span',null,'flex:1;height:10px;background:rgba(122,78,32,0.15);border-radius:2px;position:relative;');
+    bar.appendChild(visEl('span',null,'position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:#7a4e20;width:'+Math.max(2,Math.round(100*r.visitors/max))+'%;'));
+    row.appendChild(bar);
+    row.appendChild(visEl('span',r.visitors,'flex:0 0 3rem;text-align:right;font-weight:700;'));
+    box.appendChild(row);
+  });
+  return box;
+}
+function loadVisitors(days){
+  visitorsLoaded=true;
+  Array.prototype.forEach.call(document.querySelectorAll('.vis-range'),function(b){
+    b.classList.toggle('btn-primary', Number(b.getAttribute('data-days'))===days);
+  });
+  var body=document.getElementById('visitorsBody');
+  showStatus('visitorsStatus','<span class="spinner">✦</span> Loading visitors…','info');
+  fetch('/api/visitors',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:adminKey,days:days})})
+    .then(function(r){ return r.json().then(function(j){ return {status:r.status, j:j}; }); })
+    .then(function(x){
+      body.textContent='';
+      if(x.status===401){ showStatus('visitorsStatus','Your admin key was not accepted. Sign out and back in.','error'); return; }
+      if(x.status!==200 || !x.j.configured){ showStatus('visitorsStatus', esc(x.j.message || ('Server error ('+x.status+').')), 'error'); return; }
+      document.getElementById('visitorsStatus').className='status';
+      var j=x.j;
+      var tot=visEl('div',null,'display:flex;gap:1rem;flex-wrap:wrap;margin:0.6rem 0 1.2rem;');
+      [['Visitors',j.totals.visitors],['Page views',j.totals.pageviews]].forEach(function(p){
+        var c=visEl('div',null,'flex:1 1 140px;border:1.5px solid #7a4e20;border-radius:3px;padding:0.7rem 0.9rem;background:rgba(160,110,50,0.15);');
+        c.appendChild(visEl('div',p[0],"font-family:'Cinzel',serif;font-size:0.78rem;letter-spacing:0.1em;text-transform:uppercase;color:#5a3510;"));
+        c.appendChild(visEl('div',Number(p[1]).toLocaleString(),'font-size:1.8rem;font-weight:700;color:#2c1a08;'));
+        tot.appendChild(c);
+      });
+      body.appendChild(tot);
+      if(j.byDay && j.byDay.length){
+        var maxD=Math.max.apply(null,j.byDay.map(function(d){return d.visitors;}))||1;
+        var chart=visEl('div',null,'display:flex;align-items:flex-end;gap:2px;height:90px;margin-bottom:1.2rem;border-bottom:1.5px solid rgba(122,78,32,0.4);');
+        j.byDay.forEach(function(d){
+          var b=visEl('div',null,'flex:1;background:#7a4e20;min-height:1px;height:'+Math.round(85*d.visitors/maxD)+'px;');
+          b.title=d.day+': '+d.visitors+' visitors';
+          chart.appendChild(b);
+        });
+        body.appendChild(chart);
+      }
+      body.appendChild(visList('Where people came from', j.sources));
+      body.appendChild(visList('Top pages', j.pages));
+      body.appendChild(visList('Countries', j.countries));
+      body.appendChild(visList('Phone or computer', j.devices));
+    })
+    .catch(function(){ showStatus('visitorsStatus','Could not reach the server. Try again.','error'); });
 }
 
 function extractYouTubeId(input){
