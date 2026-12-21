@@ -1,0 +1,12 @@
+# Findings in old commits that were looked at and are not keys, so the Monday
+# whole-history scan stops failing on them. One line per finding, never a whole
+# file or rule. Format: commit:file:rule:line. Checked 2026-12-21.
+#
+# AvantLink's site-verification tag: public by design, it was on the homepage.
+0c679cf8714e026f694f2e8b6a5dd84f17acf3ac:index.html:generic-api-key:1057
+1922a43aeb65eb8030106d4b32b148cea607af0c:index.html:generic-api-key:1057
+8395f4b1e065d819a9f39ed249106515c874ac0c:index.html:generic-api-key:1057
+# A photo's address inside the Joshua Tree 2025 album, which albums.json
+# already links to publicly.
+24136d727a04686d9c639c4acf2db072a94ca1ea:albums.json:generic-api-key:149
+88c646c505ada733831841ec02fa34b70609ceba:albums.json:generic-api-key:149
